@@ -2652,6 +2652,29 @@ repos = [
 ]
 \end{lstlisting}
 
+\paragraph{A repository that holds data.} A repository whose data bytes are
+managed by DVC says so on its entry, with a nested inline table:
+
+\begin{lstlisting}
+repos = [
+  "gitlab:owner/twin",
+  { repository = "gitlab:owner/results", relative_path = "results", data = { backend = "dvc" } },
+]
+\end{lstlisting}
+
+It is still a Git repository: \texttt{data} changes nothing about
+\texttt{private}, \texttt{writable} or what a command may write, and a
+private, writable repository may hold data too. \texttt{"dvc"} is the only
+backend. \texttt{backend = "git-lfs"}, \texttt{data.service} and
+\texttt{data.paths} are refused as not implemented yet; any other key or
+backend is refused, naming the accepted ones; and the flat spelling
+\texttt{data\_backend = "dvc"} is refused with a pointer to
+\texttt{data = \{ backend = "dvc" \}}. Every refusal names the repository it is
+about. The check is offline: \texttt{validate} needs neither DVC nor a network.
+For now \cgscli{} only records the declaration; no command runs DVC yet. The
+declaration is written back by \texttt{to\_cgs()} and carried by the
+\texttt{.gts} (below), so a snapshot alone restores a data-backed repository.
+
 The legacy advanced \texttt{[project]} and \texttt{[[repos]]} tables remain
 accepted for project-wide branch settings, custom provider URLs, tags, and
 other explicit overrides.  Unknown providers, malformed identifiers,
@@ -3165,8 +3188,20 @@ state of the tree at a point in time.
   \item \texttt{[tree\_state]} — \texttt{lifecycle\_state}, \texttt{is\_ready},
         \texttt{registry\_complete}.
   \item \texttt{[[repo\_state]]} — one entry per repo; includes
-        \texttt{commit\_sha}, \texttt{sync\_state}, and ref information.
+        \texttt{commit\_sha}, \texttt{sync\_state}, and ref information, and,
+        for a repository that holds data, \texttt{data = \{ backend = "dvc" \}},
+        spelled as in the \texttt{.cgs}.
 \end{itemize}
+
+\textbf{The integrity schema.} \texttt{document.integrity\_schema} names the
+rules the State's hashes were computed under. A State in which no repository
+holds data declares \texttt{1}, exactly as before data existed, so its name does
+not change. A State in which some repository holds data declares \texttt{2}:
+that repository's \texttt{data} is part of its \texttt{repo\_hash}, so editing
+it is reported as \texttt{REPO\_HASH\_MISMATCH} for that repository. Every
+schema-1 State still verifies. An older \cgscli{} that reads only schema 1
+refuses a schema-2 State by name, telling you to upgrade, rather than calling
+it corrupt.
 
 \textbf{Why both version fields and hash metadata exist:}
 \begin{itemize}
