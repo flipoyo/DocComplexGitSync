@@ -340,6 +340,7 @@ src/ComplexGitSync/
   git_repo/git_runner.py       the one subprocess boundary (GitRunner)
   git_repo/clone_guard.py      CloneGuard
   git_repo/provider.py         which tool creates a repository on which host
+  git_repo/data_spec.py        DataSpec, a repository's data = { backend } declaration
 
   # --- merkle/: every hash the project records, never a tree ---
   merkle/merkle_root.py        MerkleRoot and its proofs
@@ -350,6 +351,10 @@ src/ComplexGitSync/
   tree/gts_document.py         GtsDocument (runtime state snapshot)
   tree/registry.py             .cgs / .gts <-> WorkingGitTree
   tree/git_runner.py           the GitRunner cgitsync uses (raises GitSyncError)
+  tree/data_manager.py         DataManager, DataBackend: a data repository's phases
+                               sent to its backend (none is implemented yet)
+  tree/data_command.py         DataCommand, DataPhase, DataContext
+  tree/data_result.py          DataResult, DataStatus, DataPlan
   tree/operations/             BranchOperation, CommitOperation, MergeOperation,
                                PushOperation, RestartOperation, RemovalOperation
   tree/memory/                 the ledger, States, commit logs, verification
