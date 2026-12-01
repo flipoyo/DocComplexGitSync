@@ -44,7 +44,7 @@ Pixi & Install this project's environment and run \cgscli{}. & \texttt{pixi.lock
 Python & Run \cgspkg{} inside the Pixi environment. & \texttt{pixi.toml} selects the interpreter; the observed interpreter is recorded. \\
 \texttt{gh}, \texttt{glab}, or \texttt{tea} & \texttt{repo create}, according to the repository provider. & The provider tool reports its version and whether it is authenticated. \\
 SSH client and agent & Repositories whose remote uses SSH. & Presence is observed. Keys, user names, and key paths are never recorded. \\
-DVC or Git LFS & A tree that uses the corresponding data backend. & The tree declares its use; the observed tool version is recorded when used. \\
+DVC or Git LFS & A tree that uses the corresponding data backend. DVC, with SSH support, is in the optional \texttt{dvc} Pixi environment; Git LFS is not implemented. & The tree declares its use; \texttt{pixi.lock} pins the DVC that is run. The version a State's record observes is that of the first \texttt{dvc} on \texttt{PATH}, which may be another one. \\
 Compilers and system libraries & Native builds or software installed outside Pixi. & The tree declares these in its \texttt{.cgs} \texttt{[environment]} table. \\
 \texttt{latexmk} and TeX & Developers rebuilding the manuals under \texttt{docs/}. & A developer requirement, not an end-user runtime dependency. \\
 \end{tabular}
@@ -2849,15 +2849,147 @@ repos = [
 It is still a Git repository: \texttt{data} changes nothing about
 \texttt{private}, \texttt{writable} or what a command may write, and a
 private, writable repository may hold data too. \texttt{"dvc"} is the only
-backend. \texttt{backend = "git-lfs"}, \texttt{data.service} and
-\texttt{data.paths} are refused as not implemented yet; any other key or
+backend. \texttt{backend = "git-lfs"} and \texttt{data.paths} are refused as
+not implemented yet; any other key or
 backend is refused, naming the accepted ones; and the flat spelling
 \texttt{data\_backend = "dvc"} is refused with a pointer to
 \texttt{data = \{ backend = "dvc" \}}. Every refusal names the repository it is
 about. The check is offline: \texttt{validate} needs neither DVC nor a network.
-For now \cgscli{} only records the declaration; no command runs DVC yet. The
+So far only \texttt{bootstrap} and \texttt{initialise} run DVC (see
+\emph{Naming a data server}, below); \texttt{push}, \texttt{pull},
+\texttt{status} and \texttt{release freeze} do not yet. The
 declaration is written back by \texttt{to\_cgs()} and carried by the
 \texttt{.gts} (below), so a snapshot alone restores a data-backed repository.
+
+The root (\texttt{relative\_path = "."}) can hold data like any other
+repository. A nested \texttt{.cgs} can also declare \texttt{data} for the
+repository that contains it. If only the parent or only the nested file
+declares it, that declaration is used. If the two differ, \cgscli{} refuses
+them and names the repository and both files.
+
+\textbf{Workspaces made with 8.14.1 to 8.16.2.} These versions dropped
+\texttt{data} declared on the root. Most commands start from the latest
+\texttt{.gts}, so updating \cgscli{} does not add it back. In each workspace
+whose root declares \texttt{data}, run \texttt{cgitsync pull <spec>.cgs}
+once. It contacts the remotes, can update the repositories, and writes a new
+State that records the declaration. Older States stay valid, but still do not
+record it.
+
+\paragraph{Naming a data server.}\label{par:data-server}
+A data repository can name the server that holds its data, by an SSH alias and
+a path on that server:
+
+\begin{lstlisting}
+repos = [
+  "gitlab:owner/twin",
+  { repository = "gitlab:owner/results", relative_path = "results",
+    data = { backend = "dvc", service = { alias = "store-1", path = "/srv/dvc/forcing" } } },
+]
+\end{lstlisting}
+
+\noindent(A \texttt{.cgs} entry is written on one line; it is folded here to fit
+the page.) Both keys are required and the path is absolute. The DVC remote this
+stands for is \texttt{ssh://store-1/srv/dvc/forcing}. The alias is a
+\texttt{Host} of your SSH configuration, so \textbf{the server's address stays
+there and nowhere else}. Keep the snippet in a file of its own and include it
+from \texttt{\textasciitilde/.ssh/config}:
+
+\begin{lstlisting}
+# ~/.ssh/config
+Include /path/to/your/tree/secrets/data/servers.conf
+
+# servers.conf (the address here is a documentation example)
+Host store-1
+  HostName 192.0.2.10
+  User dvc
+\end{lstlisting}
+
+\noindent To share the snippet, keep \texttt{servers.conf} in a private
+repository of the tree, under a path that its \texttt{.gitattributes} marks
+\texttt{filter=git-crypt}. \cgscli{} never unlocks it and never holds a key. DVC
+runs without prompts, so SSH must log in with a key that needs no password to be
+typed. The alias is case-sensitive.
+
+\textbf{DVC is optional.} It is installed in the \texttt{dvc} Pixi environment
+of \cgspkg{} (DVC with its SSH support) and not in the default one. Run
+\cgscli{} there to let it use DVC:
+
+\begin{lstlisting}[language=bash]
+pixi run -e dvc cgitsync bootstrap twin.cgs
+\end{lstlisting}
+
+\noindent \cgscli{} runs the DVC of that environment, never another one found on
+\texttt{PATH}. Elsewhere each data repository is reported \texttt{UNSUPPORTED},
+and the Git tree installs as usual.
+
+\textbf{What an install does.} At the end of \texttt{bootstrap} and
+\texttt{initialise}, for each repository that declares a \texttt{service},
+\cgscli{} first looks at the remote DVC would use, after every DVC
+configuration level (\texttt{.dvc/config.local} overrides
+\texttt{.dvc/config}):
+
+\begin{center}
+\begin{tabular}{p{0.38\textwidth}p{0.55\textwidth}}
+\textbf{The remote DVC would use} & \textbf{What \cgscli{} does} \\
+\hline
+None & Writes the declared one as the default remote \texttt{cgitsync}, with \texttt{verify = true}, to \texttt{.dvc/config.local} \\
+The declared one & Writes nothing \\
+A different one & Keeps it and reports the difference, without showing its address \\
+Remotes, none of them the default & Writes nothing and reports it \\
+\end{tabular}
+\end{center}
+
+\noindent Only \texttt{.dvc/config.local} is ever written, and only when Git
+ignores it. An existing remote is never changed; one without
+\texttt{verify = true}, which is what detects a corrupted download, is
+reported, and so is one with \texttt{ask\_password}. \cgscli{} never runs
+\texttt{dvc init}: a repository with no \texttt{.dvc/} is only reported. No DVC
+command is ever given \texttt{--force}.
+
+Each data repository is then asked whether its remote answers, and the install
+prints one line for each:
+
+\begin{lstlisting}
+data: root:results (dvc): REMOTE_UNAVAILABLE: your SSH configuration does not define the alias 'store-1': add an 'Include <path to the servers.conf that has Host store-1>' line to ~/.ssh/config
+data: the Git tree is installed; the data lines above say what is still missing.
+\end{lstlisting}
+
+\noindent No answer stops an install: the Git tree ends \texttt{READY}. The
+states are \texttt{READY}; \texttt{NOT\_MATERIALIZED} (the remote answers and
+the data is not in this clone yet, as after a first install);
+\texttt{DIRTY} (something is not on the remote yet);
+\texttt{MISSING\_CACHE}; \texttt{REMOTE\_UNAVAILABLE}; \texttt{UNSUPPORTED};
+\texttt{FAILED}; and \texttt{UNKNOWN}, for example when DVC tracks nothing yet,
+so no connection was made. When an encrypted repository of the tree is still
+locked, the line suggests unlocking it. \texttt{status} stays offline and does
+not ask.
+
+\textbf{No address leaves in clear.} \texttt{commit}, \texttt{push},
+\texttt{tag} and \texttt{release freeze} refuse a change that adds an IPv4 or IPv6 address, or a
+provider reverse DNS name (\texttt{ip-10-20-30\dots}), to a \texttt{.cgs},
+\texttt{.gts}, \texttt{pixi.toml} or \texttt{.dvc/config}. In
+\texttt{.dvc/config}, the host of an \texttt{ssh://} remote must also be a bare
+alias: no dot, no \texttt{user@} and no port. The message gives the repository,
+the file and the line, never the address. There is no override. This includes
+loopback addresses such as \texttt{127.0.0.1}; only the documentation ranges
+(\texttt{192.0.2.0/24}, \texttt{198.51.100.0/24}, \texttt{203.0.113.0/24} and
+\texttt{2001:db8::/32}) are allowed. A file under a git-crypt path is not read
+by this check. \texttt{push} judges the branch it is about to send, even when
+another one is checked out. Only what a command would add is judged, so an address
+already on the remote you push to blocks nothing, and stays in Git's history;
+one that only another remote holds is still new. When Git cannot list the
+changes, the command is refused. Anything shaped like an address counts as
+one, so a four-part version number, a netmask or \texttt{0.0.0.0} on an added
+line is refused too. The memory records no address either: a State that would hold one (for example a custom
+\texttt{gitprovider\_url} written as an IP address) is refused, so name such a
+host by a name; in the recorded command line and commit message an address is
+replaced by \texttt{***}. A State is written after Git has acted, so when one
+is refused the Git change is already made. Not checked: a release tag's
+message, which carries the commit message and the project's State; the other
+commands that push (the \texttt{branch} commands, \texttt{anonymise}, the
+memory commands, \texttt{omniscience register} and \texttt{observe}, and
+\texttt{-{}-commit-gitignore}), some of which can carry commits made outside
+\cgscli{}; the run logs, which stay on your machine; and environment records.
 
 The legacy advanced \texttt{[project]} and \texttt{[[repos]]} tables remain
 accepted for project-wide branch settings, custom provider URLs, tags, and
@@ -3406,8 +3538,9 @@ state of the tree at a point in time.
         \texttt{registry\_complete}.
   \item \texttt{[[repo\_state]]} — one entry per repo; includes
         \texttt{commit\_sha}, \texttt{sync\_state}, and ref information, and,
-        for a repository that holds data, \texttt{data = \{ backend = "dvc" \}},
-        spelled as in the \texttt{.cgs}.
+        for a repository that holds data, its \texttt{data} table,
+        spelled as in the \texttt{.cgs}. The State records a service's alias
+        and path, and its name attests both.
 \end{itemize}
 
 \textbf{The integrity schema.} \texttt{document.integrity\_schema} names the

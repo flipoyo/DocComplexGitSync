@@ -99,6 +99,23 @@ for entry in registry.values():
     )
 \end{lstlisting}
 
+\section{What an install says about data: \texttt{data\_reports}}
+
+After \texttt{bootstrap}, \texttt{initialise} and \texttt{initialise\_cgs},
+\texttt{client.data\_reports} holds one \texttt{DataResult} per repository that
+declares \texttt{data}, and is empty for a Git-only tree. The command line
+prints these. Its \texttt{state} is a \texttt{DataStatus}, and its
+\texttt{diagnostics} say what is missing, never a server's address. No state
+stops an install. A repository's declaration is \texttt{repo.data}, a
+\texttt{DataSpec} whose \texttt{service} is a \texttt{DataService(alias, path)}
+or \texttt{None}.
+
+\begin{lstlisting}[language=Python]
+client.bootstrap("twin.cgs")
+for report in client.data_reports:
+    print(report.repo, report.state.name, *report.diagnostics)
+\end{lstlisting}
+
 \section{Object-Level Tag Propagation}
 
 \begin{lstlisting}[language=Python]

@@ -337,10 +337,12 @@ src/ComplexGitSync/
   # --- git_repo/: the dependency; imports nothing else of the package ---
   git_repo/git_repo.py         GitRepo, WorkingRepo, RepoAddress, enums
   git_repo/git_branch.py       the branch fallback chain and the privacy rule
-  git_repo/git_runner.py       the one subprocess boundary (GitRunner)
+  git_repo/git_runner.py       Git's subprocess boundary (GitRunner)
+  git_repo/data_runner.py      the data tools' one: dvc and ssh -G (DataRunner)
+  git_repo/network_address.py  NetworkAddress: what a server address in clear is
   git_repo/clone_guard.py      CloneGuard
   git_repo/provider.py         which tool creates a repository on which host
-  git_repo/data_spec.py        DataSpec, a repository's data = { backend } declaration
+  git_repo/data_spec.py        DataSpec, DataService: a repository's data declaration
 
   # --- merkle/: every hash the project records, never a tree ---
   merkle/merkle_root.py        MerkleRoot and its proofs
@@ -352,7 +354,9 @@ src/ComplexGitSync/
   tree/registry.py             .cgs / .gts <-> WorkingGitTree
   tree/git_runner.py           the GitRunner cgitsync uses (raises GitSyncError)
   tree/data_manager.py         DataManager, DataBackend: a data repository's phases
-                               sent to its backend (none is implemented yet)
+                               sent to its backend
+  tree/dvc_backend.py          DvcBackend: each phase against the DVC command line
+  tree/dvc_remote.py           DvcRemote: the remote DVC would really use
   tree/data_command.py         DataCommand, DataPhase, DataContext
   tree/data_result.py          DataResult, DataStatus, DataPlan
   tree/operations/             BranchOperation, CommitOperation, MergeOperation,
