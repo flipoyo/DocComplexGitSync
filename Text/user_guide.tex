@@ -439,7 +439,9 @@ single-branch fetch refspec behind: a clone downloads one branch, and a
 workspace cloned by an older build may still carry that narrow refspec.
 
 For a \texttt{.cgs} source, \texttt{pull} also runs the same
-\texttt{.gitignore} lifecycle sync described under \texttt{initialise} ---
+\texttt{.gitignore} lifecycle sync described under \texttt{initialise} (in a
+tree holding data, the data is fetched after Git; see
+section~\ref{sec:dvc-data}) ---
 including \texttt{--commit-gitignore} and
 the \texttt{--git-user-name}/\texttt{--git-user-email} identity override ---
 once the tree-wide pull completes. A \texttt{.gts} source runs no discovery,
@@ -866,6 +868,9 @@ staged there individually (\texttt{git add -- <path>}), leaving every other
 repo untouched. A path outside every repo in the tree raises an error
 immediately, before anything is staged.
 
+In a tree holding data, \texttt{add} first updates the tracked outputs that
+changed (section~\ref{sec:dvc-data}).
+
 \subsection{\texttt{rm}}
 
 \begin{lstlisting}[language=bash]
@@ -944,7 +949,9 @@ behind/diverged branches; it warns when the local branch is ahead or when
 the loaded snapshot records an older \texttt{commit\_sha}.
 With \texttt{--dry-run}, \cgscli{} prints the push plan without mutating any
 repository. \texttt{--force-protocol} behaves exactly as described under
-\texttt{pull} above.
+\texttt{pull} above. In a tree holding data, each output's data is published
+before its Git refs, and changed or missing data can refuse the push
+(section~\ref{sec:dvc-data}).
 
 \paragraph{Asks each remote what it now holds.}
 Right after a repository is pushed, \texttt{push} asks its remote
@@ -995,6 +1002,161 @@ name. Nothing is forced, and no State or ledger entry is written, so the
 ledger never records an attempt. Fix the cause and run the same command
 again: \texttt{beta} is already level with its remote and is reported as
 such, and the others go on. A script reads the same lines.
+
+\subsection{A tree with DVC data}\label{sec:dvc-data}
+
+A repository that declares \texttt{data = \{ backend = "dvc" \}} keeps its data
+bytes in DVC and its \texttt{.dvc} pointer files in Git (see \emph{A repository
+that holds data}, under \emph{Document Formats}). \cgscli{} runs DVC for you,
+in the order that keeps a State true: \texttt{push} and \texttt{release freeze}
+check that the data remote holds what the checked-out commit names before they
+push its refs, and a restore is never reported ready without its data. The
+limits are under \emph{Not covered yet}, below. Run these commands in the \texttt{dvc} Pixi environment
+(\texttt{pixi run -e dvc cgitsync \dots}). A Git-only tree is not concerned by
+anything in this section and behaves as it always has.
+
+\paragraph{Inputs and outputs.} The repository's flags decide what \cgscli{}
+may write, whether or not a \texttt{.dvc} file exists. A repository that is
+private and not writable is an \textbf{input}: its data is fetched, and never
+added, committed or published. Any other data repository is an \textbf{output}.
+A role is for the whole repository, so keep inputs and outputs apart.
+
+\paragraph{The order of each command.}
+
+\begin{center}
+\begin{tabular}{p{0.24\textwidth}p{0.70\textwidth}}
+\textbf{Command} & \textbf{What happens with the data} \\
+\hline
+\texttt{bootstrap}, \texttt{initialise} & Git first, then the data of the final revision is fetched (\texttt{dvc pull}), and each remote is asked. One line per data repository. Data that could not be fetched does not stop an install from a \texttt{.cgs} \\
+\texttt{pull}, \texttt{pull --force} & Local data changes are reported before Git moves; after Git, the data of the final revision is fetched \\
+\texttt{add} & A tracked output that changed is updated (\texttt{dvc add}), and its pointer is staged \\
+\texttt{push} & Changed data is checked; then, repository by repository, \texttt{dvc push} runs and the remote is checked to hold the data, before the Git push \\
+\texttt{release freeze} & Checks first; then add, commit, pull; then the data of the final commits is published and verified; only then Git push, tags and the State \\
+\texttt{release load}, \texttt{bootstrap <.gts>} & The recorded commits, then their data. Without it the command fails with \texttt{NOT\_READY} \\
+\texttt{status} & Offline: a \texttt{DATA} column. The remote is not asked \\
+\end{tabular}
+\end{center}
+
+\noindent You type no \texttt{dvc} command but one: \textbf{the first
+\texttt{dvc add} of a new output}, which starts tracking it. Until then
+\texttt{cgitsync add} hands a new file to Git, like any other file. Nothing
+\cgscli{} runs carries \texttt{--force}.
+
+\paragraph{Saving a new result.} \texttt{cgitsync add}, with paths or without,
+runs \texttt{dvc add} on the tracked outputs that changed, and stages their
+pointer files. A path inside a tracked directory updates that directory's
+pointer. The data itself is never staged in Git. It refuses, before anything is
+staged, a path that is an input's data, and a path Git ignores that no
+\texttt{.dvc} file tracks in a repository with a \texttt{dvc.yaml}: record a
+pipeline output with \texttt{dvc repro} or \texttt{dvc commit}. With no path,
+a repository whose data cannot be updated is reported, in the output and as a
+warning, and the rest of the tree is still staged.
+
+\paragraph{Changed data is never missed.} \texttt{dvc push} sends only what DVC
+has recorded, so a result saved on disk but not added would be left behind
+without a word. Before \texttt{push} or \texttt{release freeze} writes
+anything, \cgscli{} asks every data repository, inputs included, what differs
+from its pointers (\texttt{dvc data status}, offline):
+
+\begin{center}
+\begin{tabular}{p{0.28\textwidth}p{0.32\textwidth}p{0.32\textwidth}}
+\textbf{Data that differs} & \texttt{push} & \texttt{release freeze} \\
+\hline
+In an output & Warns, then publishes the committed version & Refuses \\
+In an input & Refuses & Refuses \\
+\end{tabular}
+\end{center}
+
+\noindent A refusal stops the whole command, and each repository and file is
+named. Nothing has been published, committed, tagged or pushed; the one
+exception is a change that \texttt{release freeze} finds when it asks again
+after its pull, where the commits it made are kept. A check that cannot
+run, for example without DVC, counts as a change. Data never fetched is not a
+change; a file that was fetched and then deleted is one (it is still in the
+local cache, which is how the two are told apart, so with a cache shared between
+workspaces, data fetched there and never checked out here reads as deleted). DVC can miss a change that keeps both a file's size and its
+modification time; compare checksums when that matters.
+
+\paragraph{What a refusal means, and what to run next.}
+
+\begin{description}
+\item[\texttt{push refused \dots Data differs from its pointer}] An input
+  changed, or a repository could not be checked. Put the input's data back
+  (\texttt{dvc checkout <file>}), or run in the \texttt{dvc} environment. A
+  \texttt{release freeze} refused for the same reason also names changed
+  outputs: record them with \texttt{cgitsync add} and \texttt{cgitsync commit}.
+  \texttt{add} records no deletion: bring a file deleted by mistake back with
+  \texttt{dvc checkout <file>}.
+\item[A warning, \texttt{data not recorded}] An output changed. The committed
+  version is pushed. To record the new one: \texttt{cgitsync add}, then
+  \texttt{cgitsync commit}, then \texttt{cgitsync push}. For a deleted file,
+  \texttt{dvc checkout <file>} brings it back.
+\item[\texttt{no repository was pushed \dots not in the remote}] A pointer, for
+  example from a \texttt{git push} made by hand, names data that neither this
+  clone nor the remote holds. The repository and the pointer file are named.
+  Restore the data (from the machine that made it), or commit a pointer to data
+  you hold.
+\item[\texttt{its data was not published, so its refs were not pushed}] The
+  upload failed. The push stops there, with the report of
+  \emph{When a push fails part-way}. Fix the cause and push again.
+\item[\texttt{its data is not verified on the remote}] After the upload,
+  \cgscli{} asks the remote again, because \texttt{dvc push} also succeeds for
+  data found nowhere. A remote that does not answer, or lacks an object, holds
+  back that repository's refs.
+\item[\texttt{differs from the commit}] A pointer was added or edited and not
+  committed, so \texttt{dvc push} would not send the commit's data. Run
+  \texttt{cgitsync commit}, then push.
+\item[\texttt{release freeze refused \dots not available}] A data remote cannot
+  be used, or an input's data is not on it. Nothing was committed.
+\item[A freeze that stops part-way] Its commits were made and data may have been
+  uploaded; nothing was pushed to Git or tagged, and no release was recorded.
+  Fix the cause and run \texttt{release freeze} again.
+\item[\texttt{NOT\_READY}] Git is where the command put it, and is not rolled
+  back; some data could not be fetched. The message names each repository and
+  the command to run: \texttt{cgitsync pull} after a pull,
+  \texttt{cgitsync release load <name>} during a restore. The exit code is
+  \texttt{1}. An install from a \texttt{.cgs} is the exception: it ends
+  \texttt{READY} for Git, exits \texttt{0}, and its \texttt{data:} lines say
+  what is missing.
+\end{description}
+
+\noindent Asking a remote what it lacks gets the same time limit as a transfer
+(six hours), so that a large dataset is not refused for being slow to check. If
+a connection hangs, stop the command with \texttt{Ctrl-C}.
+
+\noindent A restore fetches the data the restored State declares, even when the
+tree loaded before it declared none. It is ready when \texttt{dvc pull} succeeds. \texttt{dvc pull}
+fails when an object is missing; it detects a \emph{corrupted} download only
+when the remote has \texttt{verify = true}, which \cgscli{} sets on a remote it
+writes and reports as missing on any other.
+
+\paragraph{\texttt{status}.} A tree holding data has a \texttt{DATA} column:
+\texttt{ready}, \texttt{dirty}, \texttt{not\_materialized},
+\texttt{missing\_cache}, \texttt{unsupported} (no DVC in this environment),
+\texttt{failed} or \texttt{unknown}, and \texttt{-} for a Git-only repository.
+\texttt{status --json} gives each repository a \texttt{data} field.
+\texttt{view-tree} marks a data repository \texttt{[DVC]}.
+
+\paragraph{A State frozen by an older version.} A State frozen before 8.16.3
+does not record data declared on the root, so restoring it still needs
+\texttt{dvc pull} by hand. It stays valid. In an existing workspace whose root
+declares data, run \texttt{cgitsync pull <spec>.cgs} once so that new States
+record it.
+
+\paragraph{Not covered yet.} Tracking a new output, \texttt{data.paths},
+\texttt{rm}, \texttt{commit}'s own data check, \texttt{checkout},
+\texttt{merge}, \texttt{pull --private}, \texttt{tag} and the guard on
+destructive commands do not run DVC. Two consequences:
+\begin{itemize}
+  \item Only the data of the \emph{checked-out, final} commit is published.
+    With two data commits and no push between them, the older data stays on this
+    machine, and that older commit cannot be restored from the remote: push each
+    version you want to restore.
+  \item \texttt{cgitsync tag}, which pushes commits, and the Python calls
+    \texttt{freeze()}, \texttt{freeze\_state()} and
+    \texttt{git(..., "freeze")} check and publish no data. Use \texttt{push} or
+    \texttt{release freeze}.
+\end{itemize}
 
 \subsection{Encrypted repositories (\texttt{git-crypt})}\label{sec:encrypted-repos}
 
@@ -1102,6 +1264,10 @@ variant. To release from a branch that has fallen behind, run \texttt{pull
 commit and push before it). The message is used for the release commit, and
 it titles the release's tag: the first line of it follows the tag's name in
 the tag's subject, so a Git provider's tag page says what the release is.
+
+In a tree holding data, the freeze first checks the data and its remotes, never
+records data itself, and publishes and verifies the data of the final commits
+before any Git push or tag (section~\ref{sec:dvc-data}).
 
 \textbf{The tag is always \texttt{<project-name>-<suffix>}}, the project
 name being the one the tree's root records. The suffix is, in this order:
@@ -2855,9 +3021,8 @@ backend is refused, naming the accepted ones; and the flat spelling
 \texttt{data\_backend = "dvc"} is refused with a pointer to
 \texttt{data = \{ backend = "dvc" \}}. Every refusal names the repository it is
 about. The check is offline: \texttt{validate} needs neither DVC nor a network.
-So far only \texttt{bootstrap} and \texttt{initialise} run DVC (see
-\emph{Naming a data server}, below); \texttt{push}, \texttt{pull},
-\texttt{status} and \texttt{release freeze} do not yet. The
+Which commands run DVC, and in what order, is in
+section~\ref{sec:dvc-data}. The
 declaration is written back by \texttt{to\_cgs()} and carried by the
 \texttt{.gts} (below), so a snapshot alone restores a data-backed repository.
 
@@ -2946,23 +3111,26 @@ reported, and so is one with \texttt{ask\_password}. \cgscli{} never runs
 \texttt{dvc init}: a repository with no \texttt{.dvc/} is only reported. No DVC
 command is ever given \texttt{--force}.
 
-Each data repository is then asked whether its remote answers, and the install
-prints one line for each:
+The data of the installed revision is then fetched, and each data repository is
+asked whether its remote answers. The install prints one line for each, ending
+with \texttt{data present}, or with what is missing:
 
 \begin{lstlisting}
 data: root:results (dvc): REMOTE_UNAVAILABLE: your SSH configuration does not define the alias 'store-1': add an 'Include <path to the servers.conf that has Host store-1>' line to ~/.ssh/config
 data: the Git tree is installed; the data lines above say what is still missing.
 \end{lstlisting}
 
-\noindent No answer stops an install: the Git tree ends \texttt{READY}. The
+\noindent No answer stops an install from a \texttt{.cgs}: the Git tree ends
+\texttt{READY} (a restore from a \texttt{.gts} instead fails with
+\texttt{NOT\_READY}). The
 states are \texttt{READY}; \texttt{NOT\_MATERIALIZED} (the remote answers and
-the data is not in this clone yet, as after a first install);
+the data is not in this clone);
 \texttt{DIRTY} (something is not on the remote yet);
 \texttt{MISSING\_CACHE}; \texttt{REMOTE\_UNAVAILABLE}; \texttt{UNSUPPORTED};
 \texttt{FAILED}; and \texttt{UNKNOWN}, for example when DVC tracks nothing yet,
 so no connection was made. When an encrypted repository of the tree is still
 locked, the line suggests unlocking it. \texttt{status} stays offline and does
-not ask.
+not ask the remote.
 
 \textbf{No address leaves in clear.} \texttt{commit}, \texttt{push},
 \texttt{tag} and \texttt{release freeze} refuse a change that adds an IPv4 or IPv6 address, or a
@@ -3705,6 +3873,9 @@ credential helper.
   \item[\texttt{GitSyncError}] Raised when clone-time Git operations fail,
     for example because the remote branch cannot be resolved or the target
     directory is already occupied.
+  \item[\texttt{DataNotReadyError}] A \texttt{GitSyncError}: a \texttt{pull} or
+    a restore moved Git and could not fetch some data
+    (section~\ref{sec:dvc-data}).
   \item[Exit code 1] General CLI failure (parse error, validation error).
   \item[Exit code 2] Command exists but is not yet implemented.
 \end{description}

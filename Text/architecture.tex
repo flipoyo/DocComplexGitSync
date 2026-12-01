@@ -360,7 +360,9 @@ src/ComplexGitSync/
   tree/data_command.py         DataCommand, DataPhase, DataContext
   tree/data_result.py          DataResult, DataStatus, DataPlan
   tree/operations/             BranchOperation, CommitOperation, MergeOperation,
-                               PushOperation, RestartOperation, RemovalOperation
+                               PushOperation, RestartOperation, RemovalOperation,
+                               DataGuard (changed data, publish, verify),
+                               DataUpdate (the data half of add)
   tree/memory/                 the ledger, States, commit logs, verification
   tree/autofix/                diagnoses and repairs a git situation
 

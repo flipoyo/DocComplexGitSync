@@ -106,7 +106,7 @@ After \texttt{bootstrap}, \texttt{initialise} and \texttt{initialise\_cgs},
 declares \texttt{data}, and is empty for a Git-only tree. The command line
 prints these. Its \texttt{state} is a \texttt{DataStatus}, and its
 \texttt{diagnostics} say what is missing, never a server's address. No state
-stops an install. A repository's declaration is \texttt{repo.data}, a
+stops an install from a \texttt{.cgs}. A repository's declaration is \texttt{repo.data}, a
 \texttt{DataSpec} whose \texttt{service} is a \texttt{DataService(alias, path)}
 or \texttt{None}.
 
@@ -115,6 +115,37 @@ client.bootstrap("twin.cgs")
 for report in client.data_reports:
     print(report.repo, report.state.name, *report.diagnostics)
 \end{lstlisting}
+
+\section{Data in the READY methods}\label{sec:data-methods}
+
+In a tree holding data, the client methods run the DVC steps themselves; no
+method takes a new argument. The order and the refusals are the command line's
+(the user guide, \emph{A tree with DVC data}).
+
+\begin{itemize}
+  \item \texttt{add(paths=None)} updates the tracked outputs that changed, then
+    stages their pointers. It raises \texttt{GitSyncError} before anything is
+    staged for an input's data or a pipeline output; with no path, an output
+    that cannot be updated is a \texttt{UserWarning}.
+  \item \texttt{push()} raises \texttt{GitSyncError} for a changed or unchecked
+    input, or a pointer naming data found nowhere, before any repository moves;
+    warns (\texttt{UserWarning}) for a changed output; and publishes each
+    output's data, then verifies the remote holds it, before its refs. A failed
+    upload or verification is a \texttt{TreePartialFailure}. Only the
+    checked-out commit's data is published; \texttt{tag()}, \texttt{freeze()},
+    \texttt{freeze\_state()} and \texttt{git(..., "freeze")} run no data step.
+  \item \texttt{freeze\_release()} refuses changed data and unusable remotes
+    before it writes anything, and verifies the data of its final commits before
+    any Git push or tag (\texttt{TreePartialFailure} otherwise).
+  \item \texttt{pull()}, \texttt{pull\_force()}, \texttt{load\_release()} and
+    \texttt{bootstrap()} of a \texttt{.gts} fetch the data after Git, and raise
+    \texttt{DataNotReadyError}, a \texttt{GitSyncError} exported by
+    \texttt{ComplexGitSync}, when some of it is missing. Git is not rolled back,
+    and the message names the call to make again. \texttt{client.data\_reports}
+    holds each repository's answer.
+  \item \texttt{status()} gains a \texttt{DATA} column and
+    \texttt{status\_json()} a \texttt{data} field, only in a tree holding data.
+\end{itemize}
 
 \section{Object-Level Tag Propagation}
 
