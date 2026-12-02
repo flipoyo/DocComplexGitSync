@@ -415,6 +415,13 @@ repository's \texttt{fallback\_branch} cloned instead; it defaults to
 \texttt{main} (a private, writable repository: its own
 \texttt{default\_branch}).
 
+That is the \emph{declared} target. A repository other projects share (a library, a Parent) is then
+put on \texttt{main} when this name is \texttt{main}, and on \texttt{<project>\_<name>} otherwise, so
+\texttt{default\_branch = "develop"} on a library of project \texttt{acme} means \texttt{acme\_develop}. A
+repository that types none takes its parent's name. The key \texttt{branch} no longer exists on a repository entry:
+\texttt{default\_branch} is the one, and a \texttt{.cgs} that writes \texttt{branch} is refused. See
+\emph{The branch-naming contract} in the user guide.
+
 \subsubsection{Practical Branch Patterns}
 
 \begin{lstlisting}

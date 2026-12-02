@@ -3261,14 +3261,14 @@ several projects never lands on another project's \texttt{main}.
 winning outright over any branch:
 
 \begin{center}
-\texttt{tag -> branch -> default\_branch -> project.default\_branch -> main}
+\texttt{tag -> default\_branch -> project.default\_branch -> main}
 \end{center}
 
 \texttt{project.default\_branch} is the tree's branch: every repository
 inherits it unless the repository says otherwise.
 \texttt{repos[].default\_branch} is the branch that one repository targets.
 This chain governs the \textbf{root} repository exactly as it governs every
-other entry --- a \texttt{branch}, \texttt{tag} or \texttt{default\_branch}
+other entry --- a \texttt{tag} or \texttt{default\_branch}
 declared on the root targets that ref, the same as anywhere else in the
 tree. (An earlier version of \cgscli{} silently ignored these three fields
 on the root entry specifically, cloning \texttt{project.default\_branch}
@@ -3281,7 +3281,7 @@ repositories the chain above already resolved: \texttt{repos[].fallback\_branch}
 is consulted only when the \emph{target} branch turns out to be absent from
 the remote --- \cgscli{} clones the fallback instead and records that it
 did so, rather than failing. A fallback is never itself a target: setting
-only \texttt{fallback\_branch} on a repository, with no \texttt{branch},
+only \texttt{fallback\_branch} on a repository, with no
 \texttt{tag} or \texttt{default\_branch} anywhere in its chain, still
 targets whatever \texttt{project.default\_branch} says (\texttt{main} by
 default) and merely falls back to the declared branch if that target is
@@ -3328,16 +3328,21 @@ cgitsync branch create opx && cgitsync checkout opx
 The whole rule is written once, in \S\ref{sec:branch-naming-contract}.
 Your project's own repository, the root, is the only one on the branch you
 name. Every other repository that is not private is on
-\texttt{<project>\_<branch>} (\texttt{<project>} on \texttt{main}), \emph{your}
-project's name and never its own: a library, a repository that is a project
+\texttt{<project>\_<branch>}, \emph{your} project's name and never its own,
+except \texttt{main}, which is shared and never prefixed: a library, a repository that is a project
 of its own (a \emph{Parent}, one that holds a \texttt{.cgs} naming another
 project), and the repositories that \texttt{.cgs} declares. Such a repository is
 shared with every project that mounts it, and if it took your branch, two
-projects on \texttt{dev} would write to one branch of it. A \texttt{.cgs} that
+projects on \texttt{dev} would write to one branch of it. On \texttt{main}, they
+share the repository's own \texttt{main}: it is the published line of every
+project that uses it. A \texttt{.cgs} that
 names your own project, and a repository with
-\texttt{nested\_config = "disabled"}, are on it too. A \texttt{branch} or
-\texttt{default\_branch} you type on a repository's entry wins, and so does a
-tag. A private, writable repository is on the same name; a private,
+\texttt{nested\_config = "disabled"}, are on it too. A \texttt{default\_branch}
+you type on a repository's entry names the line it follows, whatever branch the
+project is on: \texttt{main} keeps it on \texttt{main}, any other name
+\texttt{x} puts it on \texttt{<project>\_x}. A tag wins over the rule.
+The key \texttt{branch} no longer exists on an entry: \texttt{default\_branch} is
+the one, and a \texttt{.cgs} that writes \texttt{branch} is refused by name. A private, writable repository is on the same name; a private,
 read-only one stays on its own branch.
 
 Until that branch exists, the repository lands on its \texttt{fallback\_branch},
@@ -3383,8 +3388,9 @@ with Git alone. Take project \texttt{demo} on branch \texttt{dev}:
 \item the root is on the bare branch, \texttt{dev};
 \item every other repository that is not private (a library, a nested Parent
 and the repositories its \texttt{.cgs} declares, a split of the same project,
-ComplexGitSync mounted by another project) is on \texttt{demo\_dev}, and on
-\texttt{demo} when the branch is \texttt{main};
+ComplexGitSync mounted by another project) is on \texttt{demo\_dev}, and on its
+own \texttt{main} when the branch is \texttt{main}: \texttt{main} is shared by
+every project that uses the repository, so \texttt{demo\_main} never exists;
 \item \texttt{demo} is the tree's project name: the \texttt{project.name} of
 the \texttt{.cgs}, or what the install derived it from;
 \item the separator is \texttt{\_}, which is why a project or branch name that
@@ -3395,9 +3401,16 @@ on its own branch;
 \item the memory is on \texttt{demo\_dev} in a nested tree and on
 \texttt{ComplexGitSync\_demo\_dev} in a standalone one, and
 \texttt{.self-history} follows the memory;
-\item a \texttt{branch} or \texttt{default\_branch} typed on an entry, and a tag,
-win over the rule. Only what the \texttt{.cgs} types counts: the branch a tree
-last landed on is a record, and never pins a repository;
+\item a \texttt{default\_branch} typed on an entry is its name~\texttt{D}: the
+repository is on \texttt{main} when \texttt{D} is \texttt{main}, and on
+\texttt{demo\_D} otherwise, on every project branch. A repository that types
+none takes the \texttt{D} of the repository whose \texttt{.cgs} declared it, and
+\texttt{demo\_} is applied once. A tag wins over the rule. Only what the
+\texttt{.cgs} types counts: the branch a tree last landed on is a record, and
+never pins a repository. Two \texttt{.cgs} that type different values for one
+repository are refused by name;
+\item a branch named \texttt{demo}, the old line of a shared repository on
+\texttt{main} before 9.0.0, is reported and never renamed or removed;
 \item when the derived branch does not exist, the repository lands on its
 \texttt{fallback\_branch}, then \texttt{main}, and says so: the
 \texttt{branch\_missing} event of the run log, the block that ends the install
