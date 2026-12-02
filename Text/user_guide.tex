@@ -2788,6 +2788,15 @@ branch (\texttt{main}), never \texttt{origin/main}: the command says so when
 you do. It cannot be combined with \texttt{--resolve}, which promises the
 opposite about a conflict.
 
+\textbf{Opening the line first.} A tree that has never been on the target does not hold its line yet: the root has
+the target only on its remote, and a shared repository has not made its own branch for it. The refusal then says one
+thing for the whole tree: \texttt{cgitsync branch create <target>}, then run the merge again. That command makes the
+local branch in every repository, the root included, and \texttt{--dry-run} prints the same note. On the project's
+\texttt{main}, a shared repository's line is its own \texttt{main}, the line every project that uses it shares, so the
+merge writes into it. \texttt{merge --into} still creates nothing itself, because a name nobody holds, such as
+\texttt{mian}, is as likely a typing mistake as a new branch: when the root holds the target nowhere, locally or on its remote,
+the refusal does not offer \texttt{branch create}. \cgscli{} never moves a library's own \texttt{main} on its own account.
+
 \texttt{checkout} warns when it is about to install a different build of the
 tool, and still performs the checkout --- looking at an older branch is
 legitimate, being surprised by it is not.
