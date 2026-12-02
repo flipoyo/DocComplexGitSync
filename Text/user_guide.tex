@@ -167,6 +167,22 @@ a half-switched tool happens. A project that keeps the tool on a fixed branch de
 \texttt{private = true} with that \texttt{default\_branch}, which leaves the tool off the
 derived \texttt{<project>\_<branch>} rule and so reports nothing when it is there.
 
+\textbf{Pinning the tool to a version.} A project that must rerun with one exact version of the tool (a bit-for-bit
+rerun) pins a \emph{release branch}: a branch named after the version, such as \texttt{HT-BETA-v9.0.2}, that nobody moves.
+It cuts the branch at the release's commit and protects it on the Git host (no force-push, no deletion), by hand: the tool
+calls no host's API. The project then types that name as the \texttt{default\_branch} of the tool's entry, with
+\texttt{private = true}. In a nested install the tool is cloned by hand before \texttt{initialise} runs, and
+\texttt{initialise} never moves it, so the hand clone is made on the same branch. The State of the tree records the tool's exact
+commit, so a branch that was moved anyway shows as a different commit. A fix gets a new release branch, and the project changes
+its pin to take it. A branch name never holds \texttt{\_}, which the tool refuses.
+
+\textbf{A \texttt{tag} on a dependency's entry is refused.} A tag does not keep such a pin: a non-private entry is cloned again
+on a branch, a fresh clone of a tag looks like work no remote has, and a private one goes back to its \texttt{default\_branch}
+on the next \texttt{checkout} or fetch, with \texttt{status} still saying \texttt{errors=0}. A \texttt{.cgs} that types
+\texttt{tag} on any entry but its root is therefore refused by name, before anything is cloned. The root keeps it: it
+installs detached, and \texttt{branch create} then \texttt{checkout} start work from it. \texttt{release freeze} and
+\texttt{release load} record and restore tags in the State, which is not a \texttt{.cgs}, and are unchanged.
+
 \begin{itemize}
   \item \texttt{.cgs} source: clones the workspace's dependencies.
     The optional \texttt{--output-path} controls
