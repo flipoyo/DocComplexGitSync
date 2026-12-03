@@ -307,6 +307,7 @@ $ pixi run cgitsync checkout my-feature    # move the project to a branch
   ... work on the files ...
 $ pixi run cgitsync add
 $ pixi run cgitsync commit "what changed"
+  # refused by the pair gate? a person adds --human [reason] to the commit above
 $ pixi run cgitsync push
 $ pixi run cgitsync release freeze "first release"   # add, commit, pull, push, tag, record
 $ pixi run cgitsync release list                     # every release, whoever made it

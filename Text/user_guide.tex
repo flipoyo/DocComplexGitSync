@@ -939,7 +939,7 @@ child's working tree) --- \texttt{rm} deletes the file from disk.
 \subsection{\texttt{commit}}
 
 \begin{lstlisting}[language=bash]
-$ pixi run cgitsync commit <message> [--gts <snapshot.gts>] [--no-stage] [--dry-run] [--owner-override <reason>]
+$ pixi run cgitsync commit <message> [--gts <snapshot.gts>] [--no-stage] [--dry-run] [--human [<reason>]]
 \end{lstlisting}
 
 Commits changes across the tree, leaf-first.  Loads the READY registry from
@@ -952,17 +952,21 @@ values.
 With \texttt{--dry-run}, \cgscli{} prints the planned stage/commit sequence
 without performing git writes.
 
-\paragraph{\texttt{--owner-override}: the owner commits past the pair gate.}
+\paragraph{\texttt{--human}: a person commits past the pair gate.}
 The second refusal below (an archived planning ticket without its
-orchestrator's record) can be skipped, by the owner and by nobody else, with
-\texttt{--owner-override "<reason>"}. It skips that one check and nothing
-else: the message policy, the ledger staging, the refusal of a drifted tree
-(see \texttt{branch adopt}) and the one-message-everywhere rule still apply.
-An empty reason is refused. The run prints one line,
-\texttt{pair gate skipped by the owner: <reason>}, and keeps the reason in the
-run log and in the ledger entry of the commit; it is never added to the commit
-message, which stays the same in every repository. No command and no agent
-sets the flag by default, and the gate's own refusal never mentions it. When a
+orchestrator's record) can be skipped, by a person and by no agent, with
+\texttt{--human}, or \texttt{--human "<reason>"}. The reason is optional:
+\texttt{--human} alone means \texttt{--human "human override of the
+agentic"}. It skips that one check and nothing else: the message policy, the
+ledger staging, the refusal of a drifted tree (see \texttt{branch adopt}) and
+the one-message-everywhere rule still apply. A reason that is given and blank
+is refused. The run prints one line,
+\texttt{pair gate skipped by a human: <reason>}, and keeps the reason, typed
+or default, in the run log and in the ledger entry of the commit; it is never
+added to the commit message, which stays the same in every repository. No
+command and no agent sets the flag by default, and the gate's own refusal
+never mentions it. The old name \texttt{--owner-override}, shipped in 9.1.0,
+no longer exists. When a
 record names a ticket but does not count, the refusal now says why, per
 ticket: its orchestrator role is not \texttt{Orchestration}, or its worker role
 equals its orchestrator role. \texttt{self-history add} refuses to write such
