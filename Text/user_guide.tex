@@ -773,6 +773,36 @@ time. \textbf{History is not rewritten:} the commits already written, and the
 States already in the memory, still hold the old name. Only the branch names
 change.
 
+\subsection{\texttt{branch adopt}}
+
+\begin{lstlisting}[language=bash]
+$ pixi run cgitsync branch adopt [--apply] [--gts <snapshot.gts>]
+\end{lstlisting}
+
+Takes the branches that are checked out back into the snapshot. After a hand
+\texttt{git checkout} in a repository, the commit may still match the snapshot
+while the branch does not; \texttt{status} shows that node as
+\texttt{[BRANCH-DRIFT] br=<recorded>, checked out <live>} (a detached HEAD where
+a branch is recorded is a drift too), the tree is not \texttt{READY}, and the
+state is written in the \texttt{.gts}. A \texttt{.gts} written with a drifted
+node has schema 1.2, which \cgscli{} 9.0.2 cannot read; a 1.1 snapshot is read
+as before.
+
+\texttt{commit}, \texttt{push}, \texttt{merge} (and \texttt{merge --into}),
+\texttt{tag} and \texttt{release freeze} refuse a drifted tree before touching
+any repository, naming each drifted node (recorded and checked out) and this
+command. \texttt{add} and \texttt{status} still run.
+
+\texttt{branch adopt} alone prints, node by node, the recorded branch, the live
+branch and the commit, and changes nothing. \texttt{--apply} writes a new
+\texttt{.gts} whose nodes record their live branch, and a ledger entry
+\texttt{branch\_adopt} saying the snapshot was taken from the working tree, not
+from a \texttt{.cgs}. A drift it cannot explain, a detached HEAD or a branch the
+remote does not hold, is reported and not taken, and the run ends in error
+naming it. It never runs \texttt{git checkout}, \texttt{git merge} or
+\texttt{git push}: it moves the snapshot to the working tree, never the
+reverse; moving the working tree is \texttt{checkout}.
+
 \subsection{\texttt{branch close}}
 
 \begin{lstlisting}[language=bash]
@@ -909,7 +939,7 @@ child's working tree) --- \texttt{rm} deletes the file from disk.
 \subsection{\texttt{commit}}
 
 \begin{lstlisting}[language=bash]
-$ pixi run cgitsync commit <message> [--gts <snapshot.gts>] [--no-stage] [--dry-run]
+$ pixi run cgitsync commit <message> [--gts <snapshot.gts>] [--no-stage] [--dry-run] [--owner-override <reason>]
 \end{lstlisting}
 
 Commits changes across the tree, leaf-first.  Loads the READY registry from
@@ -921,6 +951,22 @@ dirty worktrees, ahead branches, or stale recorded \texttt{commit\_sha}
 values.
 With \texttt{--dry-run}, \cgscli{} prints the planned stage/commit sequence
 without performing git writes.
+
+\paragraph{\texttt{--owner-override}: the owner commits past the pair gate.}
+The second refusal below (an archived planning ticket without its
+orchestrator's record) can be skipped, by the owner and by nobody else, with
+\texttt{--owner-override "<reason>"}. It skips that one check and nothing
+else: the message policy, the ledger staging, the refusal of a drifted tree
+(see \texttt{branch adopt}) and the one-message-everywhere rule still apply.
+An empty reason is refused. The run prints one line,
+\texttt{pair gate skipped by the owner: <reason>}, and keeps the reason in the
+run log and in the ledger entry of the commit; it is never added to the commit
+message, which stays the same in every repository. No command and no agent
+sets the flag by default, and the gate's own refusal never mentions it. When a
+record names a ticket but does not count, the refusal now says why, per
+ticket: its orchestrator role is not \texttt{Orchestration}, or its worker role
+equals its orchestrator role. \texttt{self-history add} refuses to write such
+a record in the first place.
 
 \paragraph{Two refusals, only in a tree that adopted DevSpec.} Both run
 before anything is staged, and either one refuses the whole commit, naming
@@ -968,6 +1014,21 @@ repository. \texttt{--force-protocol} behaves exactly as described under
 \texttt{pull} above. In a tree holding data, each output's data is published
 before its Git refs, and changed or missing data can refuse the push
 (section~\ref{sec:dvc-data}).
+
+\paragraph{The count is true, and a repository not pushed is an error.}
+Every planned repository gets one \texttt{push\_repo} event in the run log, with
+its branch, its remote and its result: \texttt{pushed}, \texttt{up-to-date},
+\texttt{skipped: <why>} or \texttt{failed: <why>}. \texttt{pushed} counts only
+the repositories whose remote moved. A repository that did not push does not
+stop the others: every other repository is pushed, then the run ends
+\texttt{status: error} with exit code 1, naming each repository not pushed and
+why, and writes no State and no ledger entry. \texttt{push} refuses a tree
+whose repositories are on other branches than the snapshot records, as every
+write command does (see \texttt{branch adopt}). When pending self-history
+records exist only in this Operating Space and the \texttt{.cgs} declares no
+\texttt{.self-history} repository, \texttt{push} and \texttt{status} print one
+line saying how many, and how to declare it; nothing is created that the
+\texttt{.cgs} did not declare.
 
 \paragraph{Asks each remote what it now holds.}
 Right after a repository is pushed, \texttt{push} asks its remote
@@ -2763,7 +2824,7 @@ when the column is there.
 \subsection{\texttt{merge}}
 
 \begin{lstlisting}[language=bash]
-$ pixi run cgitsync merge <branch> [--into TARGET] [--private] [--ff-only|--no-ff] [--dry-run] [--resolve]
+$ pixi run cgitsync merge <branch> [--into TARGET] [--private] [--ff-only|--no-ff] [--strategy-option {ours,theirs}] [--dry-run] [--resolve]
 \end{lstlisting}
 
 Merges a branch across the tree, leaf-first. The argument is always the
@@ -2826,6 +2887,20 @@ having moved yet.
 
 \texttt{--private} merges the writable configuration repositories instead
 of the project's own. Read-only ones are never merged.
+
+\paragraph{\texttt{--strategy-option}: a side for a conflict.} \texttt{--strategy-option
+ours} or \texttt{theirs} is passed to \texttt{git merge -X}, one value for the
+whole run, on \texttt{merge} and on \texttt{merge --into}. It settles the
+conflicting hunks of a text file in favour of one side, and the plan and the
+dry run print it per repository. It does not settle a conflict Git itself calls
+a modify/delete: that stays a refusal. It cannot be combined with
+\texttt{--resolve}, which stays the way to choose per file.
+
+\paragraph{Private repositories left behind.} The plain \texttt{merge --into}
+moves the project's repositories only. When writable private/local repositories
+stay on the source line, the plan and the dry run print one line naming them and
+the command that finishes them: \texttt{merge <source> --into <target>
+--private}, or \texttt{--all} the next time. Nothing changes in the behaviour.
 
 \paragraph{The memory is kept, never merged.} Whatever the scope, the memory
 (\texttt{.cgitsync/.memory}) is not merged file by file (\S\ref{sec:memory-merge}):

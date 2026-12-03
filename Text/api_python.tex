@@ -436,9 +436,17 @@ is not on disk in any of them.
 
 \section{Landing a Branch: \texttt{merge} and \texttt{refresh\_private}}
 
-\texttt{merge(project\_branch, private=False, ff\_only=False, no\_ff=False)}
+\texttt{merge(project\_branch, private=False, ff\_only=False, no\_ff=False,
+strategy\_option=None)}
 merges a branch across the tree, leaf-first, and returns one
 \texttt{(repo\_name, merged\_ref)} pair per repository a merge moved.
+\texttt{strategy\_option} is \texttt{"ours"}, \texttt{"theirs"} or \texttt{None}
+and is passed to \texttt{git merge -X}; \texttt{merge\_into},
+\texttt{merge\_plan} and \texttt{merge\_into\_plan} take the same keyword, and
+the plan rows state it. \texttt{merge\_left\_behind\_note(source\_branch,
+target\_branch, private=False, all\_writable=False)} returns the one line a
+plain \texttt{merge\_into} prints when writable private/local repositories stay
+on the source line, or \texttt{None}.
 
 The argument is always the \textbf{project's} branch name. Each repository
 resolves what that means for itself, so a private/local configuration
@@ -1323,12 +1331,46 @@ repository's current commit is kept and pushed again, so the retry converges.
 \texttt{release freeze} resumes the same way, using the root's annotated tag
 (made last) as the mark of a finished release.
 
+\paragraph{\texttt{push} is the exception: \texttt{PushNotComplete}.}
+\texttt{push} does not stop at the first failure. It pushes every planned
+repository, then raises \texttt{PushNotComplete}, a \texttt{GitSyncError}, when
+one did not push. \texttt{stopped.outcomes} holds one \texttt{PushOutcome} per
+planned repository, with \texttt{repo\_id}, \texttt{branch}, \texttt{remote},
+\texttt{result} (\texttt{pushed}, \texttt{up-to-date}, \texttt{skipped} or
+\texttt{failed}) and \texttt{reason}; \texttt{acted} is true only when the
+remote moved, and the count of \texttt{pushed} is the count of those. No State
+and no ledger entry is written for that run. \texttt{tag} and
+\texttt{freeze\_release} keep \texttt{TreePartialFailure}.
+
+\section{A drifted tree: \texttt{BRANCH\_DRIFT} and \texttt{branch\_adopt}}
+
+A node whose checked-out branch is not the branch its snapshot records has the
+state \texttt{SyncState.BRANCH\_DRIFT}, and the tree is not ready while one
+node has it. The \texttt{.gts} then carries schema \texttt{1.2}
+(\texttt{document.schema\_version}), outside the hash; a \texttt{1.1}
+snapshot loads as before, and a newer version or an unknown state raises
+\texttt{UnsupportedSnapshotFormatError} by name. \texttt{commit}, \texttt{push},
+\texttt{merge}, \texttt{merge\_into}, \texttt{tag} and \texttt{freeze\_release}
+call \texttt{BranchDrift.guard} first and raise a \texttt{GitSyncError} naming
+each drifted node, touching nothing; \texttt{add} and \texttt{status} do not.
+
+\texttt{branch\_adopt(apply=False)} returns an \texttt{AdoptPlan}
+(\texttt{rows}, \texttt{taken}, \texttt{refused}) and changes nothing. With
+\texttt{apply=True} it sets each taken node's recorded branch to its live one,
+writes the \texttt{.gts} and the ledger event \texttt{branch\_adopt}
+(source \texttt{working-tree}). It never runs checkout, merge or push, and does
+not require a ready tree. \texttt{commit(message, owner\_override=None)}
+skips only the pair gate when given a reason, prints it, and keeps it in the run
+log and the ledger entry. \texttt{pending\_self\_history\_note()} returns the line
+\texttt{push} and \texttt{status} print for self-history records that exist only
+in this Operating Space, or \texttt{None}.
+
 \section{One writer per workspace: the workspace lock}
 
 Every client method that writes a repository or the workspace's state area
 --- \texttt{add}, \texttt{commit}, \texttt{push}, \texttt{tag},
 \texttt{checkout}, \texttt{merge}, \texttt{pull}, \texttt{freeze\_release},
-\texttt{memory\_push} and the others listed in
+\texttt{memory\_push}, \texttt{branch\_adopt} and the others listed in
 \texttt{orchestre.workspace\_locking.WRITING\_METHODS} --- holds
 \texttt{.cgitsync/.lock} for its whole run, so a Python caller is covered by
 the same code as the CLI. A call that finds the lock held by another process
