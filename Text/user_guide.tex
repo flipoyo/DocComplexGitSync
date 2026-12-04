@@ -3263,6 +3263,25 @@ memory commands, \texttt{omniscience register} and \texttt{observe}, and
 \texttt{-{}-commit-gitignore}), some of which can carry commits made outside
 \cgscli{}; the run logs, which stay on your machine; and environment records.
 
+\textbf{No repository inside another one is committed.} \texttt{add} (without
+paths), \texttt{commit} and \texttt{release freeze} refuse a repository nested
+in another that its \texttt{.gitmodules} does not declare, before anything is
+staged. Without the refusal, \texttt{git add -{}-all} records such a
+repository as a \emph{gitlink}: a bare pointer to the commit it happens to be
+on, often one that exists on no remote. The usual cause is a working copy left
+inside the tree, such as a worktree a parallel worker made and nobody removed.
+The refusal reads the index and, when the command stages everything, the
+directories Git does not ignore; it names the repository, the path and the
+command that settles it: \texttt{git worktree remove}, \texttt{git rm
+-{}-cached}, or the line to add to \texttt{.gitignore}. A repository the
+\texttt{.cgs} declares gets no exception: \cgspkg{} keeps its nested
+repositories out of the root through \texttt{.gitignore}, so a gitlink at such
+a path means that line is missing, and the message names it. \texttt{commit
+-{}-human} does not skip it, and there is no other override. \texttt{status}
+prints a \texttt{warning:} line for each one and its \texttt{errors} count is
+unchanged. \texttt{push} does not check: what it sends was checked when it was
+added or committed.
+
 The legacy advanced \texttt{[project]} and \texttt{[[repos]]} tables remain
 accepted for project-wide branch settings, custom provider URLs, tags, and
 other explicit overrides.  Unknown providers, malformed identifiers,
