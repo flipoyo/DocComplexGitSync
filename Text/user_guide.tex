@@ -189,6 +189,16 @@ entry pins it. The tag of the \emph{root} entry installs detached as before and 
 \texttt{checkout} start work from it. \texttt{release load} moves the entries it can onto a release's tags, and leaves a pinned
 one where it is, with a warning. A pin by a release branch nobody moves, as above, still works.
 
+\textbf{A pin is checked against its release root.} \texttt{release freeze} writes into the root repository's tag the
+\emph{release root} of the project: a Merkle root seeded by the project's name and computed from the commit of every repository
+the release lists, each placed by its path. The tag keeps its name, \texttt{<project>-M.m.p}. When a pinned project is
+installed, the commits it holds must hash to the root its tag carries, else the install is refused by name, with the
+repository whose commit differs, and nothing is installed for it: the tag was moved or rewritten on its remote. A tag made
+before this existed, or by hand, carries no root and installs with a warning that its commits are unverified; make it again
+with \texttt{release freeze} to give it one. The State records the root of a verified pin (\texttt{pinned\_root}), and a
+second \texttt{bootstrap} from that State checks the commits against it instead of the tag, so a tag moved together with its
+description is refused too. The root proves which commits a tag names. It does not prove who named them.
+
 \begin{itemize}
   \item \texttt{.cgs} source: clones the workspace's dependencies.
     The optional \texttt{--output-path} controls
@@ -1426,6 +1436,9 @@ tagged it, and where it was read. \texttt{ledger} is this workspace's own
 record; \texttt{tag} is the root repository's tag, fetched from its remote
 (only this project's tags, and nothing else moves);
 \texttt{ledger+tag} is both. So a release another user made is listed too.
+\texttt{ROOT} is the first twelve digits of the release root its tag carries, empty for a release made before roots existed.
+\texttt{release load} checks that root before it moves anything: a tag whose description was edited is refused by name.
+After the load it checks again that the commits now held hash to it, and says so when they do not.
 A tag named like a release but carrying no State is listed as \texttt{tag
 only}. \texttt{--json} prints the same rows for a script. It moves no
 branch and no file, and writes nothing to a remote; it only brings the
