@@ -176,12 +176,18 @@ calls no host's API. The project then types that name as the \texttt{default\_br
 commit, so a branch that was moved anyway shows as a different commit. A fix gets a new release branch, and the project changes
 its pin to take it. A branch name never holds \texttt{\_}, which the tool refuses.
 
-\textbf{A \texttt{tag} on a dependency's entry is refused.} A tag does not keep such a pin: a non-private entry is cloned again
-on a branch, a fresh clone of a tag looks like work no remote has, and a private one goes back to its \texttt{default\_branch}
-on the next \texttt{checkout} or fetch, with \texttt{status} still saying \texttt{errors=0}. A \texttt{.cgs} that types
-\texttt{tag} on any entry but its root is therefore refused by name, before anything is cloned. The root keeps it: it
-installs detached, and \texttt{branch create} then \texttt{checkout} start work from it. \texttt{release freeze} and
-\texttt{release load} record and restore tags in the State, which is not a \texttt{.cgs}, and are unchanged.
+\textbf{Pinning a dependency by a tag.} A dependency you only read, and never work in (a library, a nested project and what
+its own \texttt{.cgs} declares), can be fixed at one release by typing a \texttt{tag} on its entry, for example
+\texttt{tag = "cawaqs-4.4.0"} on the \texttt{cawaqs} entry. The entry is installed detached at that tag and is
+\emph{pinned}: \texttt{checkout}, \texttt{branch create}, \texttt{merge} and \texttt{push} leave it at its commit, and no
+branch is ever worked out for it, so nothing asks for a branch it never had. \texttt{status} measures it against its tag and
+commit only, and says so when it is no longer at the tag. The State (\texttt{.gts}) records the tag and the commit, and no
+branch. The tag typed on a nested project is \emph{inherited} by every repository its own \texttt{.cgs} declares, however deep,
+unless one of them types a tag of its own. A branch typed on such a repository is ignored. A repository that does not hold the
+tag is refused by name, before anything is cloned: create the tag in it, or type its own tag for it. Only a tag typed on an
+entry pins it. The tag of the \emph{root} entry installs detached as before and is not a pin: \texttt{branch create} then
+\texttt{checkout} start work from it. \texttt{release load} moves the entries it can onto a release's tags, and leaves a pinned
+one where it is, with a warning. A pin by a release branch nobody moves, as above, still works.
 
 \begin{itemize}
   \item \texttt{.cgs} source: clones the workspace's dependencies.
