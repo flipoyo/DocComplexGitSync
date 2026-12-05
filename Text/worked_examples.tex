@@ -119,8 +119,9 @@ $ pixi run cgitsync validate examples/cawaqs.cgs
 $ pixi run cgitsync bootstrap examples/cawaqs.cgs cawaqs-smoke-test --force-protocol https
 $ pixi run cgitsync view-tree --search-dir <path bootstrap printed>
 
-# Move the whole 19-repo tree to a shared branch in one call, falling
-# back to main per-repo wherever that branch does not exist.
+# Move the whole 19-repo tree to one line in one call: the root goes to
+# my-feature-branch and each shared library to cawaqs_my-feature-branch
+# (its own main when the project is on main).
 $ pixi run cgitsync checkout my-feature-branch
 \end{lstlisting}
 

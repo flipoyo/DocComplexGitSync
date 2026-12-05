@@ -3552,7 +3552,10 @@ none takes the \texttt{D} of the repository whose \texttt{.cgs} declared it, and
 never pins a repository. Two \texttt{.cgs} that type different values for one
 repository are refused by name;
 \item a branch named \texttt{demo}, the old line of a shared repository on
-\texttt{main} before 9.0.0, is reported and never renamed or removed;
+\texttt{main} before 9.0.0, is reported and never renamed or removed: by
+\texttt{status}, and at the end of \texttt{initialise}, \texttt{bootstrap},
+\texttt{pull} and \texttt{release load}, once per repository, with the Git
+command that would settle it, only when it holds a commit \texttt{main} lacks;
 \item when the derived branch does not exist, the repository lands on its
 \texttt{fallback\_branch}, then \texttt{main}, and says so: the
 \texttt{branch\_missing} event of the run log, the block that ends the install

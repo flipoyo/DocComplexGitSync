@@ -106,8 +106,11 @@ A GitTree holds two kinds of repositories.
 
 \begin{description}
   \item[Project repositories] are the work itself: code, documents, public
-    data. They all follow the project's branch: \texttt{cgitsync checkout
-    feature} moves every one of them to \texttt{feature}.
+    data. The root repository follows the project's branch:
+    \texttt{cgitsync checkout feature} moves it to \texttt{feature}. A
+    repository shared with other projects is on its own \texttt{main} when
+    the project is on \texttt{main}, and on \texttt{<project>\_feature}
+    on any other line.
   \item[Private repositories] are how the project is run: pipelines, agent
     instructions, internal rules, private data. They are declared with
     \texttt{private = true}, are often shared between several projects, and
