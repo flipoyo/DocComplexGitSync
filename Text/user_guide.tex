@@ -3540,6 +3540,18 @@ holds one is refused where it is created;
 \item a private, writable repository is on \texttt{demo\_dev} too, and one under
 a nested Parent on \texttt{<Parent>\_demo\_dev}; a private, read-only one stays
 on its own branch;
+\item a nested Parent that this tree only reads (a private, read-only
+repository, such as \texttt{cawaqs} in a tree that does not write it, with
+a \texttt{.cgs} of another project) has its whole subtree named at \emph{its}
+scale, not \texttt{demo}'s: if the Parent is on \texttt{4X}, the repositories
+its \texttt{.cgs} declares are on \texttt{cawaqs\_4X}, the branch its own
+install gives them, and nothing in the tree moves or writes them. The
+\texttt{.gts} records each by its commit and its Parent's project
+(\texttt{scale\_project}, schema~1.5, which an older build refuses by name).
+When a tag of the Parent names the commit followed, \texttt{status} and the
+end of the install print the line to type, \texttt{tag = "<tag>"} on the
+Parent's entry, which freezes the follow into a pin; a tag wins over this
+rule;
 \item the memory is on \texttt{demo\_dev} in a nested tree and on
 \texttt{ComplexGitSync\_demo\_dev} in a standalone one, and
 \texttt{.self-history} follows the memory;
